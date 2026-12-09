@@ -769,7 +769,8 @@ function shareLabel(canvas, job) {
       const panel = $('sharePanel');
       const copies = job.quantity > 1 ? ` · set ${job.quantity} copies in the printer app` : '';
       $('shareText').textContent = `Sticker for ${job.buyer.username} (${priceText(job.buyer.price)}) is ready${copies}`;
-      $('shareMore').textContent = queue.length ? `${plural(queue.length, 'more label')} waiting` : '';
+      const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
+      $('shareMore').textContent = [queue.length ? `${plural(queue.length, 'more label')} waiting` : '', apple ? 'Printer app not in the list? Tap Save Image, then print the picture from the printer app.' : ''].filter(Boolean).join(' · ');
       const preview = $('sharePreview');
       preview.width = canvas.width;
       preview.height = canvas.height;
