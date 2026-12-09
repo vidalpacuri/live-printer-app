@@ -784,7 +784,7 @@ function shareLabel(canvas, job) {
         fn();
       };
       $('shareSend').onclick = async () => {
-        const data = { files: [file], title: 'Label' };
+        const data = { files: [file] }; // Picture only: with a title, some iPhone apps get just the text.
         if (navigator.canShare?.(data)) {
           try {
             await navigator.share(data);
