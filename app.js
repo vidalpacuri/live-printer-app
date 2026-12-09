@@ -136,7 +136,14 @@ let pending = null;   // Label waiting in the preview window.
 
 const saveSettings = () => store('mymp_app_settings', S);
 // FlashLabel Bluetooth is hidden in this app (USB only): a saved Bluetooth choice goes back to System Print.
-if (S.printerConnectionMode === 'flashble') { S.printerConnectionMode = 'system'; saveSettings(); }
+if (S.printerConnectionMode === 'flashble' && !window.PHONE_APP && document.querySelector('[data-value="flashble"]')?.hidden) { S.printerConnectionMode = 'system'; saveSettings(); }
+// On a phone, the laptop's printer choice (USB / Windows printer) does not apply: start with the printer's own app.
+if (window.PHONE_APP && !S.phonePrinterPicked) {
+  if (!['share', 'ble', 'flashble', 'demo'].includes(S.printerConnectionMode)) S.printerConnectionMode = 'share';
+  S.phonePrinterPicked = true;
+  saveSettings();
+}
+if (window.PHONE_APP) { const b = document.querySelector('[data-value="flashble"]'); if (b) b.hidden = false; }
 
 // The old pacing choices were slower than the printer library's tested default.
 if (!S.pacingMigrated) {
@@ -1919,7 +1926,7 @@ function refresh() {
 
   const connected = printer.connected;
   const pairText = S.printerConnectionMode === 'demo' ? 'Demo Printer'
-    : S.printerConnectionMode === 'share' ? 'Printer app (Share)'
+    : S.printerConnectionMode === 'share' ? (window.PHONE_APP ? 'Printer: app' : 'Printer app (Share)')
     : S.printerConnectionMode === 'system' ? (window.PHONE_APP ? 'Phone print' : 'System Print')
       : S.printerConnectionMode === 'flashble'
         ? (flash.connecting ? 'Connecting…' : flash.connected ? flash.name() : 'Pair FlashLabel')
@@ -2476,7 +2483,31 @@ async function togglePrinter() {
   }
   refresh();
 }
-$('pairBtn').addEventListener('click', togglePrinter);
+// On a phone the printer button opens a chooser first, so FlashLabel and other brands are easy to find.
+function openPrinterPick() {
+  const bt = Boolean(navigator.bluetooth);
+  for (const b of $$('#printerPickModal [data-pick]')) {
+    b.hidden = b.hasAttribute('data-needs-bt') && !bt;
+    b.classList.toggle('on', b.dataset.pick === S.printerConnectionMode);
+  }
+  $('pickNoBt').hidden = bt;
+  $('printerPickModal').hidden = false;
+}
+for (const b of $$('#printerPickModal [data-pick]')) {
+  b.addEventListener('click', () => {
+    const mode = b.dataset.pick;
+    $('printerPickModal').hidden = true;
+    changeSetting('printerConnectionMode', mode);
+    if (mode === 'ble' && !printer.connected) togglePrinter();
+    else if (mode === 'flashble' && !flash.connected) toggleFlash();
+    else if (mode === 'share') toast('Printer app is set', 'Connect the printer in its own app (e.g. FlashLabel). For each sticker tap Send to printer app.', 'success', 8000);
+  });
+}
+$('pairBtn').addEventListener('click', () => {
+  const directOn = (S.printerConnectionMode === 'ble' && printer.connected) || (S.printerConnectionMode === 'flashble' && flash.connected);
+  if (window.PHONE_APP && !directOn) openPrinterPick();
+  else togglePrinter();
+});
 $('connectBtn2').addEventListener('click', togglePrinter);
 
 /* ---------- account in the header ---------- */

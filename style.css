@@ -674,3 +674,11 @@ html:not(.phoneApp) .phoneOnly { display: none !important; }
 .sharePreview { width: 100%; max-height: 160px; object-fit: contain; background: #fff; border-radius: 8px; }
 .shareInfo { display: grid; gap: 2px; }
 .sharePanel .printBtn { flex: 1; min-height: 48px; }
+
+/* Phone: printer chooser */
+.pickList { display: grid; gap: 10px; }
+.pickOpt { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.pickOpt b { font-size: 14px; }
+.pickOpt em { font-style: normal; font-weight: 500; opacity: .7; font-size: 12px; }
+.pickOpt > span { font-size: 12px; opacity: .8; line-height: 1.45; }
+.pickOpt.on { border-color: var(--accent, #ff2d6f); box-shadow: 0 0 0 1px var(--accent, #ff2d6f) inset; }
