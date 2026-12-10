@@ -682,3 +682,54 @@ html:not(.phoneApp) .phoneOnly { display: none !important; }
 .pickOpt em { font-style: normal; font-weight: 500; opacity: .7; font-size: 12px; }
 .pickOpt > span { font-size: 12px; opacity: .8; line-height: 1.45; }
 .pickOpt.on { border-color: var(--accent, #ff2d6f); box-shadow: 0 0 0 1px var(--accent, #ff2d6f) inset; }
+
+/* ---------- Live Stats box and Trends page ---------- */
+.liveStats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 16px 8px; padding: 8px 12px; border: 1px solid rgba(236, 72, 153, .4); border-radius: 10px; background: linear-gradient(90deg, rgba(190, 24, 93, .16), rgba(8, 145, 178, .1)); }
+.liveStats.off { border-color: var(--line); background: var(--card2); opacity: .85; }
+.lsLive { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, .08); color: var(--dim); font: 800 11px var(--mono); letter-spacing: .06em; }
+.lsLive.on { background: #e11d48; color: #fff; }
+.lsDot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.lsLive.on .lsDot { animation: lsPulse 1.2s ease-in-out infinite; }
+@keyframes lsPulse { 50% { opacity: .25; } }
+.lsStat { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.lsStat b { font: 800 15px var(--mono); color: var(--text); }
+.lsStat.time b { color: var(--amber); }
+.lsIcon { font-size: 13px; }
+.lsLabel { color: var(--dim); font-size: 11px; }
+#trendModal { position: static; inset: auto; z-index: auto; display: block; padding: 18px 16px 40px; background: none; backdrop-filter: none; overflow: visible; }
+#trendModal .sheet { width: 100%; max-width: 1400px; max-height: none; margin: 0 auto; overflow: visible; }
+#trendModal .sheetBody { overflow: visible; display: flex; flex-direction: column; gap: 16px; }
+body:has(#trendModal:not([hidden])) main.page { display: none; }
+#trendModal .close.backBtn { width: auto; height: 32px; padding: 0 14px 0 10px; gap: 6px; border-radius: 999px; font-weight: 700; display: inline-flex; align-items: center; }
+.trChips { gap: 6px; }
+.trChartWrap { border: 1px solid var(--line); border-radius: 10px; background: var(--inset); padding: 8px 10px 6px; }
+.trChart { width: 100%; height: auto; display: block; }
+.trChart .grid { stroke: rgba(255, 255, 255, .07); }
+.trChart .axis { fill: var(--dim); font: 600 10px var(--mono); }
+.trChart .cyanAxis { fill: var(--cyan); }
+.trChart .pinkAxis { fill: var(--pink); }
+.trChart .viewLine { fill: none; stroke: var(--cyan); stroke-width: 2.2; stroke-linejoin: round; }
+.trChart .minerBar { fill: rgba(236, 72, 153, .75); }
+.trChart .hit { fill: transparent; }
+.trChart .hit:hover { fill: rgba(255, 255, 255, .06); }
+.trLegend { gap: 14px; font-size: 11px; font-weight: 700; padding-top: 4px; }
+.trBars { display: flex; flex-direction: column; gap: 6px; }
+.trBar { display: grid; grid-template-columns: 110px 1fr 48px; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--card2); }
+.trBar.best { border-color: rgba(251, 191, 36, .55); }
+.trBarName { font-weight: 800; font-size: 12px; }
+.trBarTrack { height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.trBarFill { display: block; height: 100%; border-radius: 99px; background: var(--cyan); }
+.trBarFill.pink { background: var(--pink); }
+.trBarValue { text-align: right; font: 800 13px var(--mono); }
+.trBarSub { grid-column: 2 / 4; color: var(--dim); font-size: 10.5px; }
+.trTable tr { cursor: pointer; }
+.trTable tr.sel td { background: rgba(34, 211, 238, .1); color: var(--cyan); font-weight: 700; }
+.trTable td:last-child { width: auto; }
+.trTable tbody tr:hover td { background: rgba(255, 255, 255, .04); }
+
+/* Trends: daily, weekly and monthly report */
+.trReportBox { gap: 12px; padding: 14px; border: 1px solid rgba(52, 211, 153, .3); border-radius: 12px; background: linear-gradient(180deg, rgba(52, 211, 153, .05), transparent); }
+.trReportWrap { max-height: 420px; }
+.trReport td:last-child { width: 14%; min-width: 90px; }
+.trSalesBar { display: block; height: 8px; border-radius: 99px; background: var(--green); min-width: 2px; }
+.trReportBox .okText { color: var(--green); } .trReportBox .amberText { color: var(--amber); } .trReportBox .pinkText { color: var(--pink); }

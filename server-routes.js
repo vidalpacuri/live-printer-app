@@ -54,7 +54,15 @@ app.get('/api/sheet/orders', async (req, res) => {
   const id = String(req.query.id ?? '');
   if (!/^[a-zA-Z0-9_-]{20,100}$/.test(id)) return res.status(400).json({ error: 'That does not look like a Google Sheets link.' });
   const tabs = String(req.query.tabs ?? '').split(',').filter((t) => /^[\w -]{1,30}$/.test(t)).slice(0, 20);
-  const results = await Promise.all(tabs.map(async (tab) => {
+  // June – October 2026 (and Nov 1-3) are kept in the app's sales history, not in a sheet: read those tabs from
+  // there, so buyer names of older orders (such as RTS from October) are found again.
+  const inHistory = (() => { try { return new Set(historyTabNames()); } catch { return new Set(); } })();
+  const fromHistory = id === HISTORY_ID ? [] : tabs.filter((tab) => inHistory.has(tab));
+  const historyResults = (id === HISTORY_ID ? tabs : fromHistory).map((tab) => {
+    try { const rows = historyTab(tab); return rows?.length ? { tab, rows } : null; } catch { return null; }
+  });
+  const sheetTabs = id === HISTORY_ID ? [] : tabs;
+  const results = [...historyResults, ...await Promise.all(sheetTabs.map(async (tab) => {
     try {
       const url = `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(tab)}`;
       const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
@@ -63,7 +71,7 @@ app.get('/api/sheet/orders', async (req, res) => {
     } catch {
       return null;
     }
-  }));
+  }))];
   const orders = {};
   const tabsRead = [];
   for (const result of results) {
@@ -171,9 +179,10 @@ app.get('/api/sheet/month', async (req, res) => {
     const read = results.filter((r) => r.data);
     const failed = results.filter((r) => r.failed).map((r) => r.tab);
     const rows = read.flatMap((r) => r.data.rows.map((row) => ({ ...row, date: row.date || r.tab, tab: r.tab })));
-    // Days with no daily tab (for example typed straight into Summary) still come from the Summary tab.
-    let summary = null;
-    try { summary = summaryRows(await readTab(id, 'Summary')); } catch { /* no Summary tab */ }
+    // Only the daily tabs count (the seller edits in one place). The Summary tab is no longer read here: in a file
+    // without one, Google answers with the first tab instead (such as "Daily Sales Dashboard"), and its rows
+    // were added as extra days or counted twice.
+    const summary = null;
     const covered = new Set(rows.map((r) => r.date));
     const extra = (summary?.rows ?? []).filter((r) => !covered.has(r.date));
     if (!read.length && !extra.length) return res.json({ found: false, rows: [], failed, error: 'Could not read the daily tabs of this month. Check the sheet link and that anyone with the link can view it.' });
@@ -187,6 +196,8 @@ app.get('/api/sheet/month', async (req, res) => {
       failed,
     });
   }
+  // A month with no daily tabs yet has no sales (the Summary tab is not read for it either).
+  if ('tabs' in req.query) return res.json({ found: false, rows: [], failed: [], error: 'No daily tabs for this month yet.' });
   try {
     const summary = summaryRows(await readTab(id, 'Summary'));
     if (!summary) return res.json({ found: false, rows: [], error: 'No Summary tab with DATE, USERNAME and AMOUNT columns in this sheet.' });

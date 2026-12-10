@@ -40,6 +40,7 @@
       <button class="hbtn icon" id="soundBtn" title="Sound alerts" aria-label="Sound alerts"><i data-lucide="volume-2"></i></button>
       <button class="hbtn" id="dashBtn" title="Live Dashboard: totals from the daily tab"><i data-lucide="layout-dashboard"></i>Dashboard</button>
       <button class="hbtn" id="baleBtn" title="Bale Profit Calculator: earnings per bale and TikTok fees"><i data-lucide="package"></i>Bales</button>
+      <button class="hbtn" id="trendBtn" title="Live Trends: viewers, comments and miners per live, best hours and days"><i data-lucide="trending-up"></i>Trends</button>
       <button class="hbtn" id="helpBtn" title="How to use this app, step by step"><i data-lucide="circle-help"></i>Help</button>
       <button class="hbtn" id="proofBtn" hidden><i data-lucide="camera"></i><span id="proofText">Proof</span></button>
       <button class="hbtn icon" id="settingsBtn" title="Settings" aria-label="Settings"><i data-lucide="settings"></i></button>
@@ -146,6 +147,7 @@
             <button class="chipBtn quiet icon" id="clearFeedBtn" title="Clear comments" aria-label="Clear comments"><i data-lucide="trash-2"></i></button>
           </div>
         </div>
+        <div class="liveStats" id="liveStats" hidden aria-live="off"></div>
         <div class="filterRow row between wrap">
           <div class="row">
             <button class="filter" data-filter="all">All (<span id="allCount">0</span>)</button>
@@ -400,6 +402,18 @@
     </div>
   </div>
 
+  <!-- Trends: every logged live, best hours and days for viewers and miners -->
+  <div class="modal" id="trendModal" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="trendTitle">
+      <div class="sheetHead"><span class="roundIcon"><i data-lucide="trending-up"></i></span><div><h2 id="trendTitle">Live Trends</h2><div class="dim tiny">Every TikTok live the app was connected to: how long you were live, viewers and miner comments minute by minute, and the best hours and days.</div></div><button class="close backBtn" data-close aria-label="Back to the live page"><i data-lucide="arrow-left"></i>Back</button></div>
+      <div class="sheetBody">
+        <div class="row between wrap"><span class="dim tiny" id="trendStatus"></span><button type="button" class="chipBtn" id="trendRefresh"><i data-lucide="refresh-cw"></i>Refresh</button></div>
+        <section class="vstack trReportBox" id="trendReport"></section>
+        <div id="trendBody"></div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal" id="dashModal" hidden>
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dashTitle">
       <div class="sheetHead"><span class="roundIcon"><i data-lucide="layout-dashboard"></i></span><div><h2 id="dashTitle">Live Dashboard</h2><div class="dim tiny" id="dashSub">Computed from the daily tab of your Google Sheet. Edit PAID, ORDER ID or MOP in the sheet and the dashboard follows.</div></div><button class="close backBtn" data-close aria-label="Back to the live page"><i data-lucide="arrow-left"></i>Back</button></div>
@@ -437,7 +451,7 @@
       <div class="sheetBody">
         <div class="qiStats" id="qiStats"></div>
         <textarea id="qiText" rows="13" spellcheck="false" aria-label="Invoice text (you can edit it before copying)"></textarea>
-        <label class="qiCheck"><input type="checkbox" id="qiEarlier"> Add unpaid items from earlier lives (last 14 days)</label>
+        <label class="qiCheck"><input type="checkbox" id="qiEarlier"> Add unpaid items from earlier lives (this month and last month)</label>
         <p class="dim tiny" id="qiNote"></p>
       </div>
       <div class="sheetFoot qiFoot"><button class="chipBtn" id="qiMore" title="The full invoice tool: other tabs, whole month, downpayment box">More options</button><button class="chipBtn amber qiCopy" id="qiCopy"><i data-lucide="copy"></i>Copy Invoice</button></div>
@@ -1190,6 +1204,7 @@
   <script src="vendor/lucide.js"></script>
   <script src="label.js"></script>
   <script src="app.js"></script>
+  <script src="trends.js"></script>
   <script src="income.js"></script>
   <script src="bales.js"></script>
   <script src="shipping.js"></script>

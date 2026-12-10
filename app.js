@@ -2741,7 +2741,7 @@ function liveTabFor(date) {
   const d = liveDayStart(date);
   return `${String(d.getDate()).padStart(2, '0')}${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
-const UNPAID_DAYS = 14;
+const UNPAID_RANGE = 'this month and last month';
 var UNPAID = { rows: [], dp: [], loadedFor: '', loading: false, error: '', tabsRead: [] };
 // Downpayment typed in the invoice, per buyer (until the app is closed).
 var INV_DP = {};
@@ -2749,20 +2749,44 @@ var INV_CUR = null;
 async function loadUnpaid(force) {
   const id = sheetId();
   if (!id) { UNPAID.error = 'Add the Google Sheet link in Settings → Live Connection first.'; return; }
+  // This month and last month. Each tab is read from its own month's sales file (a file can hold
+  // old copies of another month's tabs); a month with no file of its own uses the sheet in Settings.
   const today = liveDayStart();
-  const tabs = [];
-  for (let i = 0; i < UNPAID_DAYS; i++) tabs.push(liveTabFor(new Date(today.getTime() - i * 86400000 + 3600000)));
-  const loadedFor = `${id}|${tabs.join(',')}`;
+  const from = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+  const byId = new Map();
+  for (let d = new Date(today.getTime() + 3600000); liveDayStart(d) >= from; d = new Date(d.getTime() - 86400000)) {
+    const day = liveDayStart(d);
+    const tab = liveTabFor(d);
+    const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}`;
+    const link = typeof monthSheetLink === 'function' ? monthSheetLink(key) : '';
+    const mid = link.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/)?.[1] || id;
+    if (!byId.has(mid)) byId.set(mid, []);
+    if (!byId.get(mid).includes(tab)) byId.get(mid).push(tab);
+  }
+  const loadedFor = [...byId].map(([k, list]) => `${k}|${list.join(',')}`).join(';');
   if (!force && UNPAID.loadedFor === loadedFor && !UNPAID.error) return;
   UNPAID.loading = true;
   renderUnpaidStatus();
   try {
-    const response = await fetch(`/api/sheet/unpaid?id=${encodeURIComponent(id)}&tabs=${encodeURIComponent(tabs.join(','))}`);
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || 'Could not read the sheet.');
-    UNPAID.rows = data.rows || [];
-    UNPAID.dp = data.dp || [];
-    UNPAID.tabsRead = data.tabsRead || [];
+    const rows = [], dp = [], tabsRead = [];
+    let lastError = '';
+    for (const [sid, list] of byId) {
+      for (let i = 0; i < list.length; i += 31) {
+        const part = list.slice(i, i + 31);
+        try {
+          const response = await fetch(`/api/sheet/unpaid?id=${encodeURIComponent(sid)}&tabs=${encodeURIComponent(part.join(','))}`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Could not read the sheet.');
+          rows.push(...(data.rows || []));
+          dp.push(...(data.dp || []));
+          tabsRead.push(...(data.tabsRead || []));
+        } catch (err) { lastError = err?.message || String(err); }
+      }
+    }
+    if (!tabsRead.length) throw new Error(lastError || 'Could not read the daily tabs.');
+    UNPAID.rows = rows;
+    UNPAID.dp = dp;
+    UNPAID.tabsRead = tabsRead;
     UNPAID.loadedFor = loadedFor;
     UNPAID.error = '';
   } catch (err) {
@@ -2776,7 +2800,7 @@ function renderUnpaidStatus() {
   if (!$('invUnpaid').checked) { node.textContent = ''; return; }
   node.textContent = UNPAID.loading ? 'Reading the sheet…'
     : UNPAID.error ? `Unpaid items not added: ${UNPAID.error}`
-      : `Checked ${plural(UNPAID.tabsRead.length, 'daily tab')} (last ${UNPAID_DAYS} days). Unpaid = PAID and ORDER ID both empty.`;
+      : `Checked ${plural(UNPAID.tabsRead.length, 'daily tab')} (${UNPAID_RANGE}). Unpaid = PAID and ORDER ID both empty.`;
 }
 /* Invoice from the Google Sheet: the rows of one daily tab, so a wrong or double print the seller
    already fixed in the sheet is not billed. */
@@ -2982,7 +3006,10 @@ function priceLines(entries) {
     if (!groups.has(key)) groups.set(key, { price: e.price, pf: e.pf, qty: 0 });
     groups.get(key).qty += e.qty;
   }
-  const lines = [...groups.values()].map((g) => `${itemsWord(g.qty)} x ${peso(g.price)}${g.pf ? ' (PF)' : ''} = ${peso(g.price * g.qty)}`);
+  // Highest price first; "(PF)" only when the invoice mixes PF and non-PF items.
+  const all = [...groups.values()].sort((a, b) => b.price - a.price || Number(b.pf) - Number(a.pf));
+  const mixed = all.some((g) => g.pf) && all.some((g) => !g.pf);
+  const lines = all.map((g) => `${itemsWord(g.qty)} x ${peso(g.price)}${mixed && g.pf ? ' (PF)' : ''} = ${peso(g.price * g.qty)}`);
   // "PF discount (2 items x ₱20): -₱40", or "(3 items)" when the discounts differ.
   const disc = entries.filter((e) => e.off > 0);
   if (disc.length) {
@@ -3389,6 +3416,48 @@ function captureProofImage(b) {
   return canvas.toDataURL('image/jpeg', 0.9);
 }
 
+/** Proof picture with no live screenshot: the pinned comment, buyer, price and time on one card. */
+function commentProofImage(b) {
+  const w = 720, h = 460;
+  const canvas = el('canvas', { width: w, height: h });
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#111111';
+  ctx.fillRect(0, 0, w, 78);
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 30px Arial, sans-serif';
+  ctx.fillText('LIVE PROOF', 24, 39, w / 2);
+  ctx.textAlign = 'right';
+  ctx.font = 'bold 22px Arial, sans-serif';
+  ctx.fillText(S.hostHandle || '', w - 24, 39, w / 2 - 40);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const user = `@${String(b.username || '').replace(/^@+/, '')}`;
+  ctx.fillStyle = '#111111';
+  ctx.font = 'bold 40px Arial, sans-serif';
+  ctx.fillText(user, 24, 104, w - 48);
+  if (b.displayName && b.displayName !== b.username && b.displayName !== user) {
+    ctx.fillStyle = '#555555';
+    ctx.font = '26px Arial, sans-serif';
+    ctx.fillText(b.displayName, 24, 154, w - 48);
+  }
+  ctx.fillStyle = '#F2F2F2';
+  ctx.fillRect(24, 200, w - 48, 110);
+  ctx.fillStyle = '#111111';
+  ctx.font = '22px Arial, sans-serif';
+  ctx.fillText('Comment:', 40, 212);
+  ctx.font = 'bold 34px Arial, sans-serif';
+  ctx.fillText(`“${String(b.comment || '').slice(0, 60)}”`, 40, 248, w - 80);
+  ctx.font = 'bold 46px Arial, sans-serif';
+  ctx.fillText(`${b.pf ? 'PF ' : ''}${money(Number(b.price || 0).toLocaleString())}`, 24, 334, w - 48);
+  ctx.fillStyle = '#555555';
+  ctx.font = '24px Arial, sans-serif';
+  ctx.fillText(`Pinned on live: ${Label.formatDate(new Date(b.timestamp || Date.now()), 'full_date')}`, 24, 404, w - 48);
+  return canvas.toDataURL('image/jpeg', 0.9);
+}
+
 /** Starts the screenshot and upload for a newly pinned buyer; the print waits for the link (up to 12 s). */
 function attachProof(b) {
   if (!proofOn() || !b || b.proofPromise || b.proofUrl) return b;
@@ -3396,9 +3465,14 @@ function attachProof(b) {
   let image;
   try { image = captureProofImage(b); } catch (err) { console.error(err); }
   if (!image) {
-    // Screenshot Proof is on but no live window is being captured (for example after a refresh).
-    toast('No screenshot: pick the live window', 'Click "Proof: choose live window" at the top. This sticker prints with the FB Page QR.', 'error', 8000);
-    return b;
+    // No live window is being captured (always so on the phone app, or after a refresh on the laptop):
+    // the proof is a picture of the pinned comment instead, so the QR still says LIVE PROOF, never FB PAGE.
+    try { image = commentProofImage(b); } catch (err) { console.error(err); }
+    if (!image) return b;
+    if (!window.PHONE_APP && !PROOF.cardWarned) {
+      PROOF.cardWarned = true;
+      toast('Proof: comment picture only', 'No live window picked, so the QR opens a picture of the comment. Click "Proof: choose live window" at the top for a screenshot of the live.', 'info', 8000);
+    }
   }
   const stamp = new Date();
   const pad = (v) => String(v).padStart(2, '0');
@@ -4202,11 +4276,12 @@ var QI = { key: '', username: '', name: '' };
 function quickInvoice() {
   const key = QI.key;
   const rows = BUYERS.rows.filter((r) => handleKey(r.username || r.name) === key && dashStatus(r) !== 'cancelled');
-  const billed = [], paid = [], due = [];
+  const billed = [], paid = [], due = [], free = [];
   let skipped = 0, dp = 0;
   for (const r of rows) {
     const st = dashStatus(r);
     if (st === 'jj' || st === 'rts') { skipped += Math.max(1, Number(r.items) || 1); continue; }
+    if (st === 'free') { free.push(sheetInvoiceEntry(r)); continue; } // giveaway: shown, not billed, not paid
     const e = sheetInvoiceEntry(r);
     billed.push(e);
     const toPay = (st === 'unpaid' || (typeof personalToPay === 'function' && personalToPay(r))) && !String(r.paid || '').trim();
@@ -4231,12 +4306,21 @@ function quickInvoice() {
   // The date of this live, from the daily tab name (DDMM), such as "December 6".
   const liveDate = /^\d{4}$/.test(BUYERS.tab) ? new Date(2000, Number(BUYERS.tab.slice(2)) - 1, Number(BUYERS.tab.slice(0, 2))).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : BUYERS.tab;
   // Items mined: this live, plus the unpaid items of earlier lives when they are added.
-  const todayItems = count(billed) + skipped;
+  const todayItems = count(billed) + count(free) + skipped;
   const earlierItems = count(earlier);
   const allItems = todayItems + earlierItems;
   const out = [`@${QI.username}${name}`, earlierItems ? `Items mined: ${allItems} (${todayItems} on ${liveDate} + ${earlierItems} unpaid from earlier lives)` : `Items mined: ${todayItems}`, ''];
   if (billed.length) out.push(`${liveDate}:`, ...priceLines(billed).map((l) => `  ${l}`), `${earlier.length ? 'Subtotal' : 'TOTAL'}: ${peso(total)}`);
-  else out.push('No items in this live.');
+  else if (!free.length) out.push('No items in this live.');
+  if (free.length) {
+    // "FREE ITEM (P200)": the item's own price, not taken off and not counted as paid.
+    const fg = new Map();
+    for (const e of free) fg.set(e.price, (fg.get(e.price) || 0) + e.qty);
+    for (const [price, qty] of [...fg].sort((a, b) => b[0] - a[0])) {
+      const value = price > 0 ? ` (${peso(price)}${qty > 1 ? ' each' : ''})` : '';
+      out.push(qty === 1 ? `FREE ITEM${value}` : `${qty} FREE ITEMS${value}`);
+    }
+  }
   if (paidSum > 0) out.push(`Paid: -${peso(paidSum)} (${itemsWord(count(paid))})`);
   if (skipped) out.push(`Not billed (JJ / RTS): ${itemsWord(skipped)}`);
   if (earlier.length) {
